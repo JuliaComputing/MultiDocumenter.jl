@@ -13,6 +13,10 @@ end
     include("pagefind.jl")
 end
 
+@testset "flexsearch" begin
+    include("flexsearch.jl")
+end
+
 clonedir = mktempdir()
 outpath = joinpath(@__DIR__, "out")
 rootpath = "/MultiDocumenter.jl/"

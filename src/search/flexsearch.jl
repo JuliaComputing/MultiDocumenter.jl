@@ -78,8 +78,9 @@ function add_to_index!(index, ref, file)
     for el in AbstractTrees.PreOrderDFS(html.root)
         if el isa Gumbo.HTMLElement
             if Gumbo.tag(el) == :title
-                title = Gumbo.text(el)
-                doc.title = first(split(title, " · "))
+                # "Page · Site" => "Site · Page", so results show which package they are from
+                title = rsplit(Gumbo.text(el), " · "; limit = 2)
+                doc.title = join(reverse(title), " · ")
             end
             if Gumbo.tag(el) == :article
                 add_fragment(doc, el)
