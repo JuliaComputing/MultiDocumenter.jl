@@ -89,7 +89,10 @@
         page.classList.add('suggestion-title')
 
         const pageTitle = document.createElement('span')
-        pageTitle.innerText = result.title ?? result.meta.title
+        // pages without a heading have no title
+        const title = (result.title ?? result.meta?.title ?? result.url).trim()
+        const site = result.meta?.site
+        pageTitle.innerText = site && site !== title ? `${site} · ${title}` : title
 
         page.appendChild(pageTitle)
 

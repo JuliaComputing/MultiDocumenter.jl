@@ -1,7 +1,7 @@
 module PageFind
 using NodeJS_22_jll: npx, npm, node
 using HypertextLiteral: @htl
-import ..warn_unindexed_refs
+import ..DocumenterTools, ..MultiDocRef, ..warn_unindexed_refs
 
 """
     npm_command(shim, args...; dir) -> Cmd
@@ -48,6 +48,28 @@ function render()
     """
 end
 
+# Pages are titled "Page · Site"; pass the site on, so results show which package they are from
+function add_site_name(html)
+    title = match(r"<title>[^<]* · ([^<]+)</title>", html)
+    isnothing(title) && return html
+    site = replace(title[1], '"' => "&quot;")
+    return replace(html, "<article" => "<article data-pagefind-meta=\"site:$(site)\""; count = 1)
+end
+
+# Copy the pages to index into `sitedir`, leaving the published ones untouched
+function copy_pages(sitedir, root, docs, index_versions)
+    for ref in filter(x -> x isa MultiDocRef, docs), version in index_versions
+        dir = joinpath(root, ref.path, version)
+        isdir(dir) || continue
+        DocumenterTools.walkdocs(dir, DocumenterTools.isdochtml) do fileinfo
+            page = joinpath(sitedir, relpath(fileinfo.fullpath, root))
+            mkpath(dirname(page))
+            write(page, add_site_name(read(fileinfo.fullpath, String)))
+        end
+    end
+    return nothing
+end
+
 function build_search_index(root, docs, config, rootpath)
     # npx and npm are distributed as FileProducts,
     # so the JLL does not bundle environment information into them.
@@ -63,18 +85,14 @@ function build_search_index(root, docs, config, rootpath)
 
         warn_unindexed_refs(root, docs, config.index_versions)
 
-        pattern = "*/{$(join(config.index_versions, ","))}/**/*.{html}"
-
         out_path = joinpath(root, "pagefind")
         mktempdir() do sitedir
-            # pagefind doesn't look at symlinks, so we resolve them here:
-            cp(root, sitedir; follow_symlinks = true, force = true)
+            copy_pages(sitedir, root, docs, config.index_versions)
             run(
                 npm_command(
                     npx, "pagefind",
                     "--site", sitedir,
                     "--output-path", out_path,
-                    "--glob", pattern,
                     "--root-selector", "article";
                     dir = root,
                 )

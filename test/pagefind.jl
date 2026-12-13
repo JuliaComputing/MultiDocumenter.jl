@@ -67,3 +67,42 @@ const PageFind = MultiDocumenter.PageFind
         end
     end
 end
+
+@testset "add_site_name" begin
+    page(title, attrs = "") =
+        "<title>$(title)</title><article$(attrs) id=\"a\"></article><article></article>"
+    for (title, site) in [
+            "Home · Foo.jl" => "Foo.jl",
+            "A · B · Foo.jl" => "Foo.jl",
+            "Home · \"Foo\" &amp; Bar" => "&quot;Foo&quot; &amp; Bar",
+        ]
+        @test PageFind.add_site_name(page(title)) ==
+            page(title, " data-pagefind-meta=\"site:$(site)\"")
+    end
+    @test PageFind.add_site_name(page("Home")) == page("Home")
+end
+
+@testset "copy_pages" begin
+    mktempdir() do root
+        for dir in ["foo/v1", "foo/dev", "foo/v0", "home", "home/page", "other"]
+            mkpath(joinpath(root, dir))
+            write(joinpath(root, dir, "index.html"), "<title>Home · Foo</title><article></article>")
+        end
+        Sys.iswindows() || symlink("v1", joinpath(root, "foo", "stable"))
+        docs = [
+            MultiDocumenter.MultiDocRef(; upstream = "", path, name = path, giturl = "")
+                for path in ["foo", "home"]
+        ]
+        copied(versions) = mktempdir() do sitedir
+            PageFind.copy_pages(sitedir, root, docs, versions)
+            pages = [relpath(d, sitedir) for (d, _, files) in walkdir(sitedir) if !isempty(files)]
+            return sort!(replace.(pages, '\\' => '/'))
+        end
+        # every matching version is indexed, including symlinked ones
+        Sys.iswindows() || @test copied(["stable", "dev"]) == ["foo/dev", "foo/stable"]
+        # "." covers docs without version directories
+        @test issubset(["home", "home/page"], copied(["."]))
+        @test !("other" in copied(["."]))
+        @test !occursin("pagefind", read(joinpath(root, "home", "index.html"), String))
+    end
+end
